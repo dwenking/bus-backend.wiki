@@ -1,1 +1,0 @@
-[Requirement Design Document](https://github.com/dwenking/bus-backend/wiki/Requirement-Design)
