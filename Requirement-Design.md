@@ -680,4 +680,200 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
     }
 ```
 
+<br>
+
+## 20A. 线路的删除
+
+<br>
+
+* **需求内容：** 删除某条线路，若沿途站点为该线路独有，也需要删除该站点。
+
+* **实现思路：** 
+
+  在实现该需求时，我们考虑了删除操作的危险性，并对删除操作是否可恢复进行了思考。我们认为可以借鉴一些数据库设计的思路：**在删除时，并不直接删除**，而是对被删除的元素，删除它们原有的标签，并将它们的标签修改为`deleteLine`和`deleteStation`，分别表示被删除的线路和站点。
+
+  可以通过时间戳属性维护`deleteLine`和`deleteStation`，当被删除一定时间之后，再从数据库中彻底的清除被删除的数据。这样设计的好处主要有：
+
+  * 有效防止误删，删除线路之后，能够通过我们提供的接口进行数据恢复。
+  * 当数据积累一段时间后，一次性清除被打上标签的节点，可以减小频繁删除带来的性能负担。
+
+* **实现过程：**
+
+首先将`vLines`中的节点移除：
+
+```java
+@Query("MATCH (n:vLines) " +
+    "WHERE n.name = $name " +
+    "REMOVE n:vLines " +
+    "SET n:deleteLine " +
+    "RETURN n.name")
+String deleteLineByPerciseName(String name);
+```
+
+再将该线路独有的站点从`vStations`中移除：
+
+```java
+@Query("MATCH (n:vStations) " +
+       "WHERE NOT EXISTS((n)-[]->(:vLines)) " +
+       "REMOVE n:vStations " +
+       "SET n:deleteStation " +
+       "RETURN n.name")
+List<String> deleteStationWithNoLine();
+```
+
+最后返回结果，返回数据包含了被删除线路的名字，已经被连带删除的站点的名字：
+
+```json
+{
+  "code": "00000",
+  "msg": "成功",
+  "data": {
+    "line": "118路下行",
+    "stations": [
+      "新南天地(终点站)",
+      "和平路口"
+    ]
+  }
+}
+```
+
+**注：** 删除了数据之后，我们的其他功能并不会受到影响，只是读取的是删除之后的数据。这是因为我们对线路的访问都是基于`vLines`获取的，而不是在`vStations`中通过关系名查找。数据库的设计为我们的增删提供了便利。
+
+* **拓展：** 我们使用标记删除的一个优势就是，数据不会被马上删除，因此我们可以有效的恢复数据而不造成任何影响。
+
+  恢复数据的实现如下，只需要改变label的设置即可：
+
+```java
+@Query("MATCH (n:deleteLine) " +
+"WHERE n.name = $name " +
+"REMOVE n:deleteLine " +
+"SET n:vLines " +
+"RETURN n.name")
+String restoreLineByPerciseName(String name);
+```
+
+```java
+@Query("MATCH (n:deleteStation) " +
+"WHERE EXISTS((n)-[]->({name: $lineName})) " +
+"REMOVE n:deleteStation " +
+"SET n:vStations " +
+"RETURN n.name")
+List<String> restoreStationInLine(String lineName);
+```
+
+<br>
+
+## 20B. 线路的更新
+
+<br>
+
+* **需求内容：** 将某条线路沿线的某个站点替换为另一个站点，不需要修改班次信息。
+
+* **实现思路：** 替换站点需要考虑以下环节：
+  * 找到原站点沿线的前一个站点和后一个站点
+  * 将用来替换的站点与线路之间建立关系
+  * 将用来替换的站点与前一个站点和后一个站点连接起来
+  * 删除原站点与线路之间的关系
+  * 删除原站点与前后站点之间的关系
+
+* **实现过程：**
+
+找到前一个站点和后一个站点：
+
+```java
+// 找到before的node
+cypher = String.format("MATCH (n:vStations)-[r:vNEAR]->(m:vStations) WHERE m.myId='%s' AND r.name='%s' RETURN n", oldId, name);
+result = session.run(cypher);
+
+List<String> mapStrings = Neo4jUtil.getJsonStringFromNodeResult(result);
+before = JSONObject.parseObject(mapStrings.get(0), Station.class);
+
+// 找到after的node
+cypher = String.format("MATCH (m:vStations)-[r:vNEAR]->(n:vStations) WHERE m.myId='%s' AND r.name='%s' RETURN n", oldId, name);
+result = session.run(cypher);
+
+List<String> mapStrings = Neo4jUtil.getJsonStringFromNodeResult(result);
+after = JSONObject.parseObject(mapStrings.get(0), Station.class);
+```
+
+更新站点与线路之间的关系，这里需要对始发站和终点站单独考虑：
+
+```java
+// 更新与vLines关系
+String type = lineRepository.deleteStationOfLine(oldId, name);
+if ("begin".equals(type)) {
+    lineRepository.addStationOfBeginLine(newId, name);
+} else if ("end".equals(type)) {
+    lineRepository.addStationOfEndLine(newId, name);
+} else {
+    lineRepository.addStationOfInLine(newId, name);
+}
+```
+
+```java
+// 添加与vLines节点的关系
+@Query("MATCH (n:vStations {myId: $stationId}), (m:vLines {name: $lineName}) " +
+       "WHERE EXISTS(m.directional) " +
+       "CREATE (n)-[r:in]->(m) RETURN type(r)")
+String addStationOfInLine(String stationId, String lineName);
+
+@Query("MATCH (n:vStations {myId: $stationId}), (m:vLines {name: $lineName}) " +
+       "WHERE EXISTS(m.directional) " +
+       "CREATE (n)-[r:begin]->(m) RETURN type(r)")
+String addStationOfBeginLine(String stationId, String lineName);
+
+@Query("MATCH (n:vStations {myId: $stationId}), (m:vLines {name: $lineName}) " +
+       "WHERE EXISTS(m.directional) " +
+       "CREATE (n)-[r:end]->(m) RETURN type(r)")
+String addStationOfEndLine(String stationId, String lineName);
+```
+
+更新站点与前后站点之间的关系，注意如果被替换的站点是始发站或是终点站，则before或after节点可能为空，因此需要特殊判定：
+
+```java
+// 更新与before、after关系
+if (before != null) {
+    stationRepository.addLineBeforeStation(before.getMyId(), newId, oldId, name);
+    stationRepository.deleteLineBetweenStation(before.getMyId(), oldId, name);
+}
+if (after != null) {
+    stationRepository.addLineAfterStation(after.getMyId(), newId, oldId, name);
+    stationRepository.deleteLineBetweenStation(oldId, after.getMyId(), name);
+}
+```
+
+```java
+@Query("MATCH (n:vStations {myId: $id1})-[r:vNEAR {name: $line}]->(m:vStations {myId: $id2}) DELETE r")
+void deleteLineBetweenStation(String id1, String id2, String line);
+
+@Query("MATCH (n:vStations {myId: $before})-[r:vNEAR {name: $line}]->(s:vStations {myId: $oldId}),  (m:vStations {myId: $newId}) " +
+       "WHERE EXISTS(m.name) " +
+       "CREATE (n)-[r1:vNEAR {name: r.name, lineNumber: r.lineNumber, time: r.time, weight:r.weight}]->(m) " +
+       "RETURN r1.name")
+List<String> addLineBeforeStation(String before, String newId, String oldId, String line);
+
+@Query("MATCH (s:vStations {myId: $oldId})-[r:vNEAR {name: $line}]->(m:vStations {myId: $after}),  (n:vStations {myId: $newId}) " +
+       "WHERE EXISTS(n.name) " +
+       "CREATE (n)-[r1:vNEAR {name: r.name, lineNumber: r.lineNumber, time: r.time, weight:r.weight}]->(m) " +
+       "RETURN r1.name")
+List<String> addLineAfterStation(String after, String newId, String oldId, String line);
+```
+
+**注：** 编写cypher语句的时候踩了一个坑，如果将：
+
+```java
+@Query("MATCH (s:vStations {myId: $oldId})-[r:vNEAR {name: $line}]->(m:vStations {myId: $after}),  (n:vStations {myId: $newId}) " +
+       "WHERE EXISTS(n.name) " +
+       "CREATE (n)-[r1:vNEAR {name: r.name, lineNumber: r.lineNumber, time: r.time, weight:r.weight}]->(m) " +
+       "RETURN r1.name")
+```
+
+改为：
+
+```java
+@Query("CREATE (n {myId: $newId})-[r1:vNEAR {name: r.name, lineNumber: r.lineNumber, time: r.time, weight:r.weight}]->(m {myId: $after}) " +
+       "RETURN r1.name")
+```
+
+则Neo4j会新建一个空结点，因此在create时需要先match才行。
 
