@@ -60,7 +60,7 @@ Neo4j是一款基于关系的图形数据库，因其图形的节点和边都可
 
 <br> 
 
-* `vStations`和`vStations`：在同一线路上的两个站点用`NEAR`关系相连。`NEAR`关系具有属性：name（线路名字）、lineNumber（线路数字）、time（站点之间行驶时间）、weight（站点之间距离，目前假定为1）。
+* `vStations`和`vStations`：在同一线路上的两个站点用`vNEAR`关系相连。`vNEAR`关系具有属性：name（线路名字）、lineNumber（线路数字）、time（站点之间行驶时间）、weight（站点之间距离，目前假定为1）。
 
 <br> 
 
