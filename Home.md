@@ -6,4 +6,4 @@ Welcome to the bus-backend wiki!
 
 # Requirement Design 
 
-[Requirement Design Document](https://github.com/dwenking/bus-backend/wiki/Requirement-Design)
+[Requirement design document](https://github.com/dwenking/bus-backend/wiki/Requirement-Design)
