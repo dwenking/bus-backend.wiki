@@ -145,7 +145,8 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
   cypher语句实现即可，station1和station2分别是两个站点，number是这组站点之间线路数量
 
 ```cypher
-MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(r) as number order by number DESC limit 15 return station1,station2,number
+MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(r) as number 
+order by number DESC limit 15 return station1,station2,number
 ```
 
 # 16.根据站点数量对线路进行排序。(2分)
@@ -159,7 +160,8 @@ MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(
   cypher语句实现即可，routename是线路名称，number是该线路的站点数量
 
 ```cypher
-MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as number order by number DESC limit 15 return routename,number
+MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as number 
+order by number DESC limit 15 return routename,number
 ```
 
 # 17.根据运行时间对线路进行排序。(2分)
@@ -171,7 +173,8 @@ MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as nu
   2.  cypher语句实现即可，使用sum函数累加线路上所有相邻站点的时间和。
 
 ```cypher
-MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.time) as runtime RETURN routename,runtime order by runtime DESC limit(15)
+MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.time) as runtime 
+RETURN routename,runtime order by runtime DESC limit(15)
 ```
 
 # 18.计算某条线路(带方向)的非重复系数。 (4分)
