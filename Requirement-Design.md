@@ -1,4 +1,10 @@
-# 13.查询两条线路重复的站点名
+# 需求选择与实现
+
+<br>
+
+## 13.查询两条线路重复的站点名
+
+<br>
 
 - 输入：区分方向的两条线路名称
 - 输出：两条线路的重复站点信息（包括站点中文名、站点ID、站点英文名），要求根据**站点ID**判断是否重复
@@ -81,7 +87,11 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
 
 可以明显看到代码逻辑简单了不少。
 
-# 14.查询换乘线路，换乘线路数即线路停靠的所有站台停靠其他线路的数量的总和
+<br>
+
+## 14.查询换乘线路，换乘线路数即线路停靠的所有站台停靠其他线路的数量的总和
+
+<br>
 
 - 输入：区分方向的一条线路名称
 - 输出：该线路沿线每个站点对应可以换乘的线路名称，以及可以换乘的线路总数量
@@ -134,10 +144,13 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
     }
 ```
 
-# 15.根据连接两个相邻站台之间线路数量排序两个相邻站台
+<br>
+
+## 15.根据连接两个相邻站台之间线路数量排序两个相邻站台
+
+<br>
 
 - 输入：无
-
 - 输出：两个**相邻**站台之间线路数量最多的前15组相邻站台
 
 - **实现思路：**
@@ -149,12 +162,14 @@ MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(
 order by number DESC limit 15 return station1,station2,number
 ```
 
-# 16.根据站点数量对线路进行排序
+<br>
+
+## 16.根据站点数量对线路进行排序
+
+<br>
 
 - 输入：无
-
 - 输出：站点数量最多的前15条线路
-
 - **实现思路：**
 
   cypher语句实现即可，routename是线路名称，number是该线路的站点数量
@@ -164,7 +179,11 @@ MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as nu
 order by number DESC limit 15 return routename,number
 ```
 
-# 17.根据运行时间对线路进行排序
+<br>
+
+## 17.根据运行时间对线路进行排序
+
+<br>
 
 - 输入：无
 - 输出：运行时间最长的前15条线路，要求**根据班次时间**计算
@@ -177,7 +196,11 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 RETURN routename,runtime order by runtime DESC limit(15)
 ```
 
-# 18.计算某条线路(带方向)的非重复系数
+<br>
+
+## 18.计算某条线路(带方向)的非重复系数
+
+<br>
 
 - 输入：区分方向的一条线路名称
 - 输出：该线路的非重复系数，一条线路的非重复系数则是线路沿线所有**相邻站台**间的非重复系数的平均。
