@@ -2,17 +2,113 @@
 
 <br>
 
+**实体类：**
+
+`vLines`：
+
+```java
+@Node(labels = {"vLines"})
+public class Line implements Serializable, Comparable {
+    @Property(name = "name")
+    private String name;
+
+    @Property(name = "directional")
+    private Boolean directional;
+
+    @Property(name = "interval")
+    private Integer interval;
+
+    @Property(name = "kilometer")
+    private Double kilometer;
+
+    @Property(name = "lineNumber")
+    private String lineNumber;
+
+    @Property(name = "onewayTime")
+    private Integer onewayTime;
+
+    @Property(name = "type")
+    private String type;
+```
+
+
+
+`vStations`：
+
+```java
+@Node(labels = {"vStations"})
+public class Station implements Serializable {
+    @Property(name = "name")
+    private String name;
+
+    @Property(name = "englishname")
+    private String englishname;
+
+    @Property(name = "type")
+    private String type; // Station类型，有bus，train，metro，normal四种
+
+    @Property(name = "myId")
+    private String myId; // 真实使用的id
+}
+```
+
+
+
+`Timetable`：
+
+```java
+@Document(collection = "timetable")
+public class Timetable {
+    private String routeName;
+    private String passTime;
+    private String stationName;
+    private String stationID;
+
+    // 当给定时间时，显示还有几分钟到达站点
+    private int minutes;
+}
+```
+
+<br>
+
 ## 1.查询某条线路的基本信息
 
 <br>
 
 * **实现思路：** 本需求数据来源于`lines.json`，且我们将`lines.json`中的数据已经存入了`vLines`节点。因此只需要对`vLines`进行查询即可。
 
-`cypher`语句：
+  `cypher`语句：
 
 ```cypher
 @Query("MATCH (c:vLines) WHERE $name = c.name RETURN c")
 ```
+
+
+
+* **拓展：** 查询要求根据指明方向的线路名称如“2路上行”进行查询，我们实现了拓展的功能，即不区分方向时，如用“2路”进行查询时能够同时返回上行与下行的线路数据。
+
+  具体实现主要是判断输入，如果未指明上下行则手动加上上下行并进行查找：
+
+```java
+if (routeName == null || routeName.equals("")) {
+    return null;
+}
+
+String regex = "^[a-z0-9A-Z]+$";
+if (routeName.endsWith("上行") || routeName.endsWith("下行")) {
+    routeName = routeName.substring(0, routeName.length() - 2);
+} else if (routeName.matches(regex)) {
+    routeName += "路";
+}
+
+String routename1 = routeName + "上行";
+String routename2 = routeName + "下行";
+
+Line line1 = lineRepository.findLineByPerciseName(routename1);
+Line line2 = lineRepository.findLineByPerciseName(routename2);
+Line line = lineRepository.findLineByPerciseName(routeName);
+```
+
 
 <br>
 
@@ -75,28 +171,6 @@ stationLine.setDirectional(lineNode.getDirectional());
 <br>
 
 * **拓展：** 查询要求根据指明方向的线路名称如“2路上行”进行查询，我们实现了拓展的功能，即不区分方向时，如用“2路”进行查询时能够同时返回上行与下行的线路数据。
-
-具体实现主要是判断输入，如果未指明上下行则手动加上上下行并进行查找：
-
-```java
-if (routeName == null || routeName.equals("")) {
-    return null;
-}
-
-String regex = "^[a-z0-9A-Z]+$";
-if (routeName.endsWith("上行") || routeName.endsWith("下行")) {
-    routeName = routeName.substring(0, routeName.length() - 2);
-} else if (routeName.matches(regex)) {
-    routeName += "路";
-}
-
-String routename1 = routeName + "上行";
-String routename2 = routeName + "下行";
-
-Line line1 = lineRepository.findLineByPerciseName(routename1);
-Line line2 = lineRepository.findLineByPerciseName(routename2);
-Line line = lineRepository.findLineByPerciseName(routeName);
-```
 
 <br>
 
