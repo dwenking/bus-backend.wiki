@@ -222,6 +222,222 @@ for (Record record : records) {
 
 <br>
 
+## 7.查询某条线路某个方向的全部班次信息
+
+<br>
+
+* **实现思路：** 本需求展示的数据是二维表格形式，使用的数据主要来源于`lines.json`。
+
+  班次信息的特点：
+
+  * 每一个班次的间隔时间是固定的(下例为6分钟一个班次)
+  * 两个站台间用时不是固定的(不是固定的2分钟一个站) 
+
+在实现本需求时，我们经过了许多讨论。最后得出的结论为，如果将时间数据全部存放在图数据库中，即使能够使用一定的计算规律，查询的效率也不高，且时间数据分别存放在节点或关系中，可能会产生难以维护的问题。因此我们决定将时间数据经过一定的预处理后，存放在MongoDB中，使用MongoDB中的索引和范围查询机制提高查询效率。
+
+* **实现过程：**
+
+难点之一是数据返回的形式，前端需要呈现表格形式，因此我们希望设计一个便于前端解析的格式，我们设计了两个新的类，其中`StationTimetable`则相当于表格中的一列，包含了一个站点的所有时间，`LineTimetable`将所有列组织起来。
+
+```java
+public class StationTimetable implements Comparable {
+    private String station;
+    private String id;
+    private List<Timetable> timetables;
+    // 该实例的timetable数目
+    private int timetableCount = 0;
+    // 该station在整条路线上的顺序
+    private Integer stationIndex = -1;
+}
+```
+
+```java
+public class LineTimetable {
+    // 线路名字
+    private String line;
+
+    // 线路上每个站的时间表
+    private List<StationTimetable> timetables;
+
+    // 线路站点数
+    private int stationCount = 0;
+}
+```
+
+首先在MongoDB中根据线路名进行查询，并将返回值根据站点ID和经过时间进行排序：
+
+```java
+Query query = new Query();
+query.addCriteria(Criteria.where("routeName").is(lineName));
+query.with(Sort.by(Sort.Direction.ASC, "stationID"));
+query.with(Sort.by(Sort.Direction.ASC, "passTime"));
+List<Timetable> find = mongoTemplate.find(query, Timetable.class, "timetable");
+```
+
+得到每个站点的时间数据之后，我们还需要得到每个站点在线路上的顺序，因此还需要使用需求2中已经实现的API查询线路上的站点顺序：
+
+```java
+StationLine stationLine = lineService.findStationOfLineByPreciseName(lineName);
+List<Station> list = stationLine.getStations();
+```
+
+得到顺序之后，按照站点顺序进行排序并返回有序结果lineTimetable：
+
+```java
+// 存储每个station中timetable的count值和index
+for (StationTimetable stationTimetable : stationTimetables) {
+    stationTimetable.setStationIndex(stationMap.get(stationTimetable.getId()));
+}
+
+// 根据index排序
+Collections.sort(stationTimetables);
+
+lineTimetable.setTimetables(stationTimetables);
+```
+
+<br>
+
+## 8.查询某个时刻某个站台某个时段内即将停靠的线路
+
+<br>
+
+* **需求内容：** 查询某个时刻某个站台某个时段内即将停靠的线路，每条线路只显示最近的一个班次。站台由ID唯一确定。若刚好在该时刻，显示即将到站。
+
+* **实现过程：** 
+
+首先需要对输入的时间进行处理，计算出时间范围，并在MongoDB中进行范围查找：
+
+```java
+SimpleDateFormat formatter = new SimpleDateFormat("HH:mm")
+Date date = formatter.parse(time);
+String time1 = formatter.format(new Date(date.getTime() + (long) range * 60 * 1000));
+
+Query query = new Query();
+query.addCriteria(Criteria.where("stationID").is(stationId));
+query.addCriteria(Criteria.where("passTime").gte(time).lte(time1));
+query.with(Sort.by(Sort.Direction.ASC, "passTime"));
+```
+
+对于得到的查找结果，因为需求中要求“每条线路只显示最近的一个班次”，因此还要进行一次筛选，因此进行一次遍历，并在遍历的同时计算出到站的时间还有多长（因为还考虑了需求20中删除节点后对MongoDB的影响，因此还考虑了删除的情况，也对其做了数据筛查）：
+
+```java
+// 删除在neo4j里被删除的line和已经出现过的route
+Iterator<Timetable> it = find.iterator();
+HashSet<String> map = new HashSet<>();
+
+while (it.hasNext()) {
+    Timetable timetable = it.next();
+
+    if (lineService.findLineByPerciseName(timetable.getRouteName()) == null) {
+        it.remove();
+    }
+    else {
+        if (map.contains(timetable.getRouteName())) {
+            it.remove();
+        }
+        else {
+            map.add(timetable.getRouteName());
+        }
+    }
+
+    String passTime = timetable.getPassTime();
+    Date tmp = formatter.parse(passTime);
+    int minutes = (int) (tmp.getTime() - date.getTime()) / 60 / 1000;
+    timetable.setMinutes(minutes);
+}
+```
+
+* **拓展：** 需求要求根据ID进行搜索，在实现时，我们还实现了根据名称进行搜索，同名的站台根据ID进行分组。
+
+  具体实现主要是首先查找所有与该名字属于同一族的站点，再对返回结果中的每一个站点使用ID进行查找，最后返回同名的所有站点的线路时间信息。
+
+```java
+List<StationTimetable> stationTimetables = new ArrayList<>();
+
+// 先在neo4j中查找所有符合name的Station
+List<Station> stationList = stationService.findStationByVagueName(stationName);
+
+System.out.println(stationList.size());
+
+// 找到每个Station的Timetable
+for (Station station : stationList) {
+    StationTimetable stationTimetable = findTimetableByIdAndTimeRange(time, range, station.getMyId());
+    if (stationTimetable != null && stationTimetable.isValid()) {
+        stationTimetables.add(stationTimetable);
+    }
+}
+return stationTimetables;
+```
+
+<br>
+
+## 9.查询某个时刻某个站台线路最近的3趟班次信息
+
+<br>
+
+* **实现思路：** 首先需要考虑返回数据不足n趟时的情况。由于我们在数据库的查询过程中使用的是limit去限制返回条数，所以并不存在数据不足n趟时会出错的情况。
+
+* **实现过程**：
+
+首先实现了一个辅助接口：
+
+`findTimetableByIdAndTime`：指定站点ID和线路名称，查找n条该时间之后的班次。
+
+在MongoDB中根据条件进行查找，并将结果排序：
+
+```java
+Query query = new Query();
+query.addCriteria(Criteria.where("stationID").is(stationId));
+query.addCriteria(Criteria.where("routeName").is(lineName));
+query.addCriteria(Criteria.where("passTime").gte(time));
+query.with(Sort.by(Sort.Direction.ASC, "passTime"));
+query.limit(Integer.parseInt(count));
+```
+
+得到结果后，还需要进行计算，算出到站时间和当前给定时间的差值：
+
+```java
+SimpleDateFormat formatter = new SimpleDateFormat("HH:mm");
+Date date = formatter.parse(time);
+
+// Timetable里需要增加一个字段minutes，显示几分钟后到站
+for (Timetable timetable : find) {
+    String passTime = timetable.getPassTime();
+    Date tmp = formatter.parse(passTime);
+    int minutes = (int) (tmp.getTime() - date.getTime()) / 60 / 1000;
+    timetable.setMinutes(minutes);
+}
+```
+
+最后包装数据，并进行返回：
+
+```java
+StationTimetable stationTimetable = new StationTimetable(find.get(0).getStationName(), stationId, find, find.size(), -1);
+```
+
+当实现了指定线路名的搜索之后，查找所有线路的指定n个班次只需要找到站点的所有线路即可：
+
+`findAllTimetableByIdAndTime`：
+
+```java
+for (String line : station.getLines()) {
+    StationTimetable tmp = findTimetableByIdAndTime(time, stationId, line, count);
+}
+```
+
+
+* **拓展：**
+
+  * 指明站台、时间之外，可以指定需要n趟班次（3, 4, 5...）而不仅仅是三趟。
+
+  ```java
+  query.limit(Integer.parseInt(count));
+  ```
+
+  * 指明站台（站台可以是ID，也可以是名称，若是名称则按照ID分类）、时间之外，还可以指定要查看哪条线路，而不是查看所有线路（只提供了后端接口，前端没有实现），实现见`findTimetableByIdAndTime`。
+
+<br>
+
 ## 13.查询两条线路重复的站点名  
 
 <br>
@@ -306,7 +522,11 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
 
 可以明显看到代码逻辑简单了不少。
 
+<br>
+
 ## 14.查询换乘线路，换乘线路数即线路停靠的所有站台停靠其他线路的数量的总和
+
+<br>
 
 - 输入：区分方向的一条线路名称
 - 输出：该线路沿线每个站点对应可以换乘的线路名称，以及可以换乘的线路总数量
@@ -359,12 +579,14 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
     }
 ```
 
+<br>
+
 ## 15.根据连接两个相邻站台之间线路数量排序两个相邻站台
 
+<br>
+
 - 输入：无
-
 - 输出：两个**相邻**站台之间线路数量最多的前15组相邻站台
-
 - **实现思路：**
 
   cypher语句实现即可，station1和station2分别是两个站点，number是这组站点之间线路数量
@@ -374,12 +596,14 @@ MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(
 order by number DESC limit 15 return station1,station2,number
 ```
 
+<br>
+
 ## 16.根据站点数量对线路进行排序
 
+<br>
+
 - 输入：无
-
 - 输出：站点数量最多的前15条线路
-
 - **实现思路：**
 
   cypher语句实现即可，routename是线路名称，number是该线路的站点数量
@@ -389,7 +613,11 @@ MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as nu
 order by number DESC limit 15 return routename,number
 ```
 
+<br>
+
 ## 17.根据运行时间对线路进行排序
+
+<br>
 
 - 输入：无
 - 输出：运行时间最长的前15条线路，要求**根据班次时间**计算
@@ -401,12 +629,14 @@ order by number DESC limit 15 return routename,number
 MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.time) as runtime RETURN routename,runtime order by runtime DESC limit(15)
 ```
 
+<br>
+
 ## 18.计算某条线路(带方向)的非重复系数
 
+<br>
+
 - 输入：区分方向的一条线路名称
-
 - 输出：该线路的非重复系数，一条线路的非重复系数则是线路沿线所有**相邻站台**间的非重复系数的平均。
-
 - **实现思路：**
 
   1. 根据线路名字找到途径的所有站点，保存在stations中；
