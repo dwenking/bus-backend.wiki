@@ -2,6 +2,150 @@
 
 <br>
 
+## 1.查询某条线路的基本信息
+
+<br>
+
+**实现思路：** 本需求数据来源于`lines.json`，且我们将`lines.json`中的数据已经存入了`vLines`节点。因此只需要对`vLines`进行查询即可。
+
+`cypher`语句：
+
+```cypher
+@Query("MATCH (c:vLines) WHERE $name = c.name RETURN c")
+```
+
+<br>
+
+## 2.查询某条线路方向的全部站点信息
+
+<br>
+
+**需求内容：** 查询某条线路方向的全部站点信息（站点为链状结构，需要有顺序性）。
+
+**实现思路：** 本需求的难点是需要返回有顺序的结构，因此必须要通过始发站和终点站进行查询。
+
+为此我们设计了一个类，用于封装整条线路的站点信息：
+
+```java
+public class StationLine implements Comparable {
+    private String name;
+    private Boolean directional;
+    private List<Station> stations;
+    private Integer time;
+}
+```
+
+首先找到始发站和终点站（仅贴出关键实现代码）：
+
+```java
+// 找到begin的node
+String cypher = String.format("MATCH (n:vStations)-[r]-(m:vLines) WHERE type(r)='begin' AND m.name='%s' RETURN n", routeName);
+Result result = session.run(cypher);
+
+
+// 找到end的node
+cypher = String.format("MATCH (n:vStations)-[r]-(m:vLines) WHERE type(r)='end' AND m.name='%s' RETURN n", routeName);
+result = session.run(cypher);
+```
+
+根据始发站和终点站进行线路查询，并将得到的数据进行处理：
+
+```java
+//根据begin和end找路线
+cypher = String.format("MATCH p=(s:vStations)-[r *.. {name:'%s'}]->(e:vStations) WHERE '%s' = s.myId AND '%s'= e.myId RETURN p ORDER BY length(p) DESC", routeName, beginStation.getMyId(), endStation.getMyId());
+result = session.run(cypher);// 确定线路
+```
+
+数据处理过程：
+
+```java
+List<String> mapStrings = Neo4jUtil.getJsonStringFromPathResult(result);
+for (String string : mapStrings) {
+    //json字符串直接转给java对象
+    Station station = JSONObject.parseObject(string, Station.class);
+    stations.add(station);
+}
+
+stationLine.setStations(stations);
+stationLine.setDirectional(lineNode.getDirectional());
+```
+
+最后返回封装好的StationLine对象即可。
+
+**拓展：** 查询要求根据指明方向的线路名称如“2路上行”进行查询，我们实现了拓展的功能，即不区分方向时，如用“2路”进行查询时能够同时返回上行与下行的线路数据。
+
+具体实现主要是判断输入，如果未指明上下行则手动加上上下行并进行查找：
+
+```java
+if (routeName == null || routeName.equals("")) {
+    return null;
+}
+
+String regex = "^[a-z0-9A-Z]+$";
+if (routeName.endsWith("上行") || routeName.endsWith("下行")) {
+    routeName = routeName.substring(0, routeName.length() - 2);
+} else if (routeName.matches(regex)) {
+    routeName += "路";
+}
+
+String routename1 = routeName + "上行";
+String routename2 = routeName + "下行";
+
+Line line1 = lineRepository.findLineByPerciseName(routename1);
+Line line2 = lineRepository.findLineByPerciseName(routename2);
+Line line = lineRepository.findLineByPerciseName(routeName);
+```
+
+<br>
+
+## 3.查询某站停靠的所有线路
+
+<br>
+
+**需求内容：** 查询锦城广场站停靠的所有线路 (同名站点按ID分组)。
+
+**实现思路：** 本需求的难点主要是需要通过一个`name`属性找到多个同名分组，并且按照ID分组返回。因此我们考虑在原本的`Station`实体类中加入一个属性，该属性用于存储经过一个站点的所有线路。在查询时，首先将数据插入这个List，之后再返回所有`Station`。
+
+```
+private List<String> lines;
+```
+
+**实现过程：**
+
+首先查找`vNames`，找到所有该名字对应的`vStation`，将所有`Station`保存在List里：
+
+```java
+// 找到stationName对应的id-node
+String cypher = String.format("MATCH (m:vNames)-[]-(n:vStations) WHERE m.name='%s' RETURN n", stationName);
+Result result = session.run(cypher);
+
+// 在vName表里查询失败，改成在vStation里查询
+if (mapStrings.size() == 0 || mapStrings == null) {
+    cypher = String.format("MATCH (n:vStations) WHERE n.name='%s' RETURN n", stationName);
+    result = session.run(cypher);
+
+    mapStrings = Neo4jUtil.getJsonStringFromNodeResult(result);
+    allList = generateLineOfStationFromJson(session, mapStrings);
+}
+```
+
+对于在List中的每个`Station`，通过查询其与`vLines`之间关系，找到经过它们的Lines：
+
+```java
+// 根据id-node查找对应lines, 并存储在station的lines成员变量
+cypher = String.format("MATCH (m:vStations)-[]-(n:vLines) WHERE m.myId='%s' RETURN COLLECT(n.name)", station.getMyId());
+result = session.run(cypher);
+
+List<Record> records = result.list();
+for (Record record : records) {
+    Value value = record.get("COLLECT(n.name)");
+    // 类型转换
+    station.setLines((List<String>) (List) value.asList());
+}
+```
+
+<br>
+
 ## 13.查询两条线路重复的站点名
 
 <br>
