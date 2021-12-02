@@ -553,6 +553,83 @@ for (Record record : records) {
     * 首先，对于代码实现过程中，筛选出线路之间的**简单路径**和**根据线路换乘次数排序**都相比较于**查询所有路径**和**枚举遍历查询**最短换乘次数的路径都减少了一定时间复杂度，综合考虑了查询的性能和返回数据的传输时间。
     * 其次，将视线移到现实生活，换乘次数过多和路线距离过长都属于出行路线的弊端，因此，在这个需求中将距离限制在一定范围内求出换乘次数最少的路线，**符合现实生活中对路线选择的较优决策**。
 
+<br>
+
+### 6.直达线路判断
+
+<br>
+
+* **需求实现**：输入两个站点的站点名称，返回以给定的两个站点为开始和结束站点的直达路线并**区分方向**
+- **实现思路**：
+  * 分别找出两个站`name`的同名站点数组`stationList1`和`stationList2`，并找到这些站点相关的路线返回在`station`中的`lines`数组中
+  * 将`stationList1`和`stationList2`集合中两两组合找出有重复公交路线的集合，获取这些站点经过的线路信息
+  * 对于环线的线路，直接放入答案，不记录方向（在返回数据中采用`name1<->name2`展示）；对于非环线线路，则遍历线路上的站，通过下标的大小区分方向，截取直达的线路部分（在返回数据中采用`name1->name2`或`name2->name1`展示）
+  *  在处理返回的线路和两个站点名称中使用集合`directPathStationSet`来去重，其采用存储每条结果`routename+name1+"方向"+name2`的标志字符串（方向的情况如下图返回&显示一列），避免有相同的路线
+   
+        |实际方向|返回&显示|
+        |-----|-----|
+        |环线|name1<->name2（环线）|
+        |`站点1`到`站点2`|name1->name2|
+        |`站点2`到`站点1`|name2->name1|
+
+* **主要代码**：
+  
+    ```java
+    //分别找出两个站name的站的集合，并已找到相关的线路，并返回在station中的lines数组中
+    List<Station> stationList1 = stationService.findLineOfStationByVagueName(name1);
+    List<Station> stationList2 = stationService.findLineOfStationByVagueName(name2);
+    
+    List<JSONObject> objects = new ArrayList<>();
+    //用来判断是否重复记录线路的集合
+    Set<String> directPathStationSet = new HashSet<>();
+    ```
+    遍历两个同名站点集合中的路线，取交集路线
+    ```java 
+    //找到两个站的线路重合的线路
+    List<String> routenameList = new ArrayList<>(CollectionUtils.intersection(routename1list, routename2list));
+    ```
+     遍历交集路线，以判断**是否为环线**为标准继续搜索处理是否存在直达路径
+    ```java
+    for (String routename : routenameList) {
+        //查询得到该线路的沿路站点信息和线路基本信息
+        StationLine stationLine = this.findStationOfLineByPreciseName(routename);
+        List<Station> stationList = stationLine.getStations();
+
+        //判断如果该线路是环线，则直接返回站点
+        if (!stationLine.getDirectional()) {
+            if (!directPathStationSet.contains(routename + name1 + "<->" + name2 + "（环线）") && !directPathStationSet.contains(routename + name2 + "<->" + name1 + "（环线）")) {
+                JSONObject thisPath = new JSONObject();
+                thisPath.put("name", routename);
+                thisPath.put("directional", name1 + "<->" + name2 + "（环线）");
+                objects.add(thisPath);
+                directPathStationSet.add(routename + name1 + "<->" + name2 + "（环线）");
+                directPathStationSet.add(routename + name2 + "<->" + name1 + "（环线）");
+            }
+            continue;
+        }
+    ```
+    找出该线路下两个站的下标位置indx1,indx2后，根据下标位置标注合法直达路径的方向（标注方式如上图表格）
+    ```java
+    //根据下标位置判断是从站name1->name2还是从站name2->name1
+    if (indx1 < indx2 && !directPathStationSet.contains(routename + name1 + "->" + name2)) {
+        JSONObject thisPath = new JSONObject();
+        thisPath.put("name", routename);
+        thisPath.put("directional", name1 + "->" + name2);
+        directPathStationSet.add(routename + name1 + "->" + name2);
+        objects.add(thisPath);
+    } else if (indx1 > indx2 && !directPathStationSet.contains(routename + name2 + "->" + name1)) {
+        JSONObject thisPath = new JSONObject();
+        thisPath.put("name", routename);
+        thisPath.put("directional", name2 + "->" + name1);
+        directPathStationSet.add(routename + name2 + "->" + name1);
+        objects.add(thisPath);
+    }
+    ```
+
+* **拓展**：
+  
+  对于直达路线的数据显示，除必要的确切路线名称返回，**增加了该路线两个站点的乘坐方向的显示**，有利于用户获取更加全面和人性化的数据，便利测试的同时也增加了可视化效果。
+
 
 <br>
 
