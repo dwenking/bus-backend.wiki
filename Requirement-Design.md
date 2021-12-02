@@ -682,11 +682,11 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 
 <br>
 
-## 19. 线路的添加
+## 19.线路的添加
 
 <br>
 
-## 20A. 线路的删除
+## 20A.线路的删除
 
 <br>
 
@@ -767,7 +767,7 @@ List<String> restoreStationInLine(String lineName);
 
 <br>
 
-## 20B. 线路的更新
+## 20B.线路的更新
 
 <br>
 
