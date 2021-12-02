@@ -105,7 +105,7 @@ public class Timetable {
 
 <br>
 
-## 1.查询某条线路的基本信息
+### 1.查询某条线路的基本信息
 
 <br>
 
@@ -143,7 +143,7 @@ Line line = lineRepository.findLineByPerciseName(routeName);
 
 <br>
 
-## 2.查询某条线路方向的全部站点信息
+### 2.查询某条线路方向的全部站点信息
 
 <br>
 
@@ -205,7 +205,7 @@ stationLine.setDirectional(lineNode.getDirectional());
 
 <br>
 
-## 3.查询某站停靠的所有线路
+### 3.查询某站停靠的所有线路
 
 <br>
 
@@ -253,7 +253,7 @@ for (Record record : records) {
 
 <br>
 
-## 7.查询某条线路某个方向的全部班次信息
+### 7.查询某条线路某个方向的全部班次信息
 
 <br>
 
@@ -328,7 +328,7 @@ lineTimetable.setTimetables(stationTimetables);
 
 <br>
 
-## 8.查询某个时刻某个站台某个时段内即将停靠的线路
+### 8.查询某个时刻某个站台某个时段内即将停靠的线路
 
 <br>
 
@@ -402,7 +402,7 @@ return stationTimetables;
 
 <br>
 
-## 9.查询某个时刻某个站台线路最近的3趟班次信息
+### 9.查询某个时刻某个站台线路最近的3趟班次信息
 
 <br>
 
@@ -469,7 +469,7 @@ for (String line : station.getLines()) {
 
 <br>
 
-## 13.查询两条线路重复的站点名  
+### 13.查询两条线路重复的站点名  
 
 <br>
 
@@ -555,7 +555,7 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
 
 <br>
 
-## 14.查询换乘线路，换乘线路数即线路停靠的所有站台停靠其他线路的数量的总和
+### 14.查询换乘线路，换乘线路数即线路停靠的所有站台停靠其他线路的数量的总和
 
 <br>
 
@@ -612,7 +612,7 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
 
 <br>
 
-## 15.根据连接两个相邻站台之间线路数量排序两个相邻站台
+### 15.根据连接两个相邻站台之间线路数量排序两个相邻站台
 
 <br>
 
@@ -629,7 +629,7 @@ order by number DESC limit 15 return station1,station2,number
 
 <br>
 
-## 16.根据站点数量对线路进行排序
+### 16.根据站点数量对线路进行排序
 
 <br>
 
@@ -646,7 +646,7 @@ order by number DESC limit 15 return routename,number
 
 <br>
 
-## 17.根据运行时间对线路进行排序
+### 17.根据运行时间对线路进行排序
 
 <br>
 
@@ -662,7 +662,7 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 
 <br>
 
-## 18.计算某条线路(带方向)的非重复系数
+### 18.计算某条线路(带方向)的非重复系数
 
 <br>
 
@@ -713,11 +713,11 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 
 <br>
 
-## 19.线路的添加
+### 19.线路的添加
 
 <br>
 
-## 20A.线路的删除
+### 20A.线路的删除
 
 <br>
 
@@ -798,7 +798,7 @@ List<String> restoreStationInLine(String lineName);
 
 <br>
 
-## 20B.线路的更新
+### 20B.线路的更新
 
 <br>
 
