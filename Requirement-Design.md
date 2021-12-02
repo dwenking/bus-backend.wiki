@@ -469,6 +469,93 @@ for (String line : station.getLines()) {
 
 <br>
 
+
+### 10.统计停靠路线最多的站点并排序 
+
+- 输入：无
+
+- 输出：根据ID区分站点，停靠线路最多的前15个站点的相关信息
+
+- **实现思路：**
+
+  cypher语句实现即可，id是站点ID，stationNode是站点所有信息，lineList是停靠线路的名称集合，lineNumber是停靠线路的数量
+
+```cypher
+match (n:vStations)-[]->(m:vLines) with n.myId as id,n as stationNode, collect(distinct m.name) as lineList,count(m.name) as lineNumber 
+return id, stationNode,lineList,lineNumber order by lineNumber desc limit 15
+```
+
+
+### 11A.统计特殊站台
+
+- 输入：无
+
+- 输出：统计地铁站（名称开头含**地铁**两字 ）、起点站（名称末尾标识**始发站** ）、终点站数量（名称末尾标识**终点站**），并返回站点名
+
+- **实现思路：**
+
+  该类特殊站点的判断只需要**根据名字**判断，因此只需要通过以下cypher语句实现
+
+```cypher
+地铁站cypher：
+@Query("match(n:vStations) where n.type=\"metro\" return distinct n.name")
+             
+始发站cypher：
+@Query("match (n:vStations) where n.name contains \"始发站\" return distinct n.name")
+
+终点站cypher：
+@Query("match (n:vStations) where n.name contains \"终点站\" return distinct n.name")
+```
+
+### 11B.统计某条线路单行站
+
+- 输入：一条线路的名称
+- 输出：该线路所有单行站的名称（即线路的上下行名字不相同的站）
+- **实现思路：**
+  1.  根据线路名称，分别找到该线路上行和下行的所有站点名称，存储在两个集合nameSet1和nameSet2中；
+  2.  将两个集合**取并集**allStationName，再**取交集**intersectionStationName，**并集减去交集**就得到线路的上下行名字不相同的站，即单行站thisRouteOneWayStations
+- **主要代码：**
+
+```java
+Collection<String> allStationName = CollectionUtils.union(nameSet1, nameSet2);
+Collection<String> intersectionStationName = CollectionUtils.intersection(nameSet1, nameSet2);
+List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(allStationName, intersectionStationName);
+```
+
+- **拓展：** 查询时，不管是输入含上下行的精确线路名称，还是输入不含上下行的模糊线路名称，都能找到该线路的所有单行站。
+
+### 12.分组统计不同类型的公交数量
+
+- 输入：无
+
+- 输出：分组统计不同类型的公交数量，类型如下：
+
+  - 常规公交(包括干线、支线、城乡线、驳接线、社区线)
+  - 快速公交(K字开头)
+  - 高峰公交(G字开头)
+  - 夜班公交(N字开头)的数量
+
+- **实现思路：**
+
+  我们在数据库设计时，给每条公交线路设置了type属性，用不同字母组合分别对应上述类型：
+
+  | 字母组合 |   类型   |
+  | :------: | :------: |
+  |    C     |   干线   |
+  |    S     |  社区线  |
+  |    N     |  夜班线  |
+  |    G     |  高峰线  |
+  |    K     | 快速公交 |
+  |    Z     |   支线   |
+  |    B     |  驳接线  |
+  |    CC    |  城乡线  |
+
+  因此该需求我们只需要用下面的cypher语句统计各个类型的线路数量，注意将类型的字母组合和对应中文匹配即可：
+
+```cypher
+MATCH (n:vLines) with n.type as type, count(distinct n.lineNumber) as number return type, number order by number desc
+```
+
 ### 13.查询两条线路重复的站点名  
 
 <br>
@@ -623,8 +710,7 @@ MATCH (m:vStations)-[]->(n:vLines{name:"线路1名称"}) where (m)-[]->(:vLines{
   cypher语句实现即可，station1和station2分别是两个站点，number是这组站点之间线路数量
 
 ```cypher
-MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(r) as number 
-order by number DESC limit 15 return station1,station2,number
+MATCH (n:vStations)-[r]->(m:vStations) with n as station1, m as station2, count(r) as number  order by number DESC limit 15 return station1,station2,number
 ```
 
 <br>
@@ -640,8 +726,7 @@ order by number DESC limit 15 return station1,station2,number
   cypher语句实现即可，routename是线路名称，number是该线路的站点数量
 
 ```cypher
-MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as number 
-order by number DESC limit 15 return routename,number
+MATCH (n:vStations)-[]->(l:vLines) with l.name as routename, count(n.myId) as number order by number DESC limit 15 return routename,number
 ```
 
 <br>
@@ -675,8 +760,7 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
   2. 遍历所有相邻站点，用下列cypher语句找出从id1站点到id2站点之间的线路数量，注意要**根据站点ID**寻找站点间的线路，并且站点间**存在方向**；
 
      ```cypher
-     MATCH (n:vStations {myId: $stationId1})-[r]->(m:vStations {myId: $stationId2}) 
-                                                                 WITH count(r) as number RETURN number
+     MATCH (n:vStations {myId: $stationId1})-[r]->(m:vStations {myId: $stationId2}) WITH count(r) as number RETURN number
      ```
 
   3. 计算所有相邻站点间的非重复系数，并求和；
