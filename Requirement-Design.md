@@ -714,6 +714,59 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 <br>
 
 ### 19.线路的添加
+- **需求内容**：
+
+  添加一条站点数不少于10的线路。需要设置站点和路线信息，并且加入班次信息。
+
+- **输入**：
+  **线路的名字和信息**：包括是否有向、班次间隔、线路里程、单程运行时间、走向、运行时间、线路类型等信息
+  
+  **站点的信息**：每个站点的名字
+  
+  **班次信息**：一天的班次总数，以及第一班车经过每个站点的时间
+
+- **实现思路**：
+
+  考虑到前端输入过多班次信息较为复杂，固默认根据第一班次经过每个站点的时间、和班次的总数可以推算出一天所有班次的时间。
+
+  前端传入vLine实体、vStation实体列表和timetable实体列表，后端在数据库进行添加即可。
+
+- **主要代码**：
+
+  - cypher语句添加vLine节点
+
+  ``` java
+  CREATE (n:vLines {name:'%s',directional:'%s',kilometer:'%s',lineNumber:'%s', onewayTime:'%s', route:'%s',runTime:'%s', type:'%s',interval:'%s'})return n
+  ```
+
+  - cypher语句添加vStation节点
+
+  ```java
+  CREATE (n:vStations {name:'%s',englishname:'%s',myId:'%s',type:'normal'})
+  return n
+  ```
+
+  - 对首尾vStation节点添加begin、end关系，对中间节点添加vNear关系
+
+  ``` java
+  MATCH(a:vLines),(b:vStations) WHERE a.name='%s' AND b.name='%s' CREATE (b)-[r:begin]->(a) return r
+      
+  MATCH(a:vLines),(b:vStations) WHERE a.name='%s' AND b.name='%s' CREATE (b)-[r:end]->(a) return r
+      
+  MATCH(a:vStations),(b:vStations) WHERE a.name='%s' AND b.name='%s' CREATE (a)-[r:vNear]->(b) return r   
+  ```
+
+  - 在MongoDB数据库中添加timetable
+
+  ``` java
+  public JSONObject createTimetable(List<Timetable> timetableList){
+          Collection<Timetable> ans = mongoTemplate.insert(timetableList, "timetable");
+          JSONObject res = new JSONObject();
+          res.put("add",ans);
+          return res;
+      }
+  ```
+
 
 <br>
 
