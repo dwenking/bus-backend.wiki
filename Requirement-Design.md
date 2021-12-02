@@ -469,8 +469,9 @@ for (String line : station.getLines()) {
 
 <br>
 
-
 ### 10.统计停靠路线最多的站点并排序 
+
+<br>
 
 - 输入：无
 
@@ -507,7 +508,11 @@ return id, stationNode,lineList,lineNumber order by lineNumber desc limit 15
 @Query("match (n:vStations) where n.name contains \"终点站\" return distinct n.name")
 ```
 
+<br>
+
 ### 11B.统计某条线路单行站
+
+<br>
 
 - 输入：一条线路的名称
 - 输出：该线路所有单行站的名称（即线路的上下行名字不相同的站）
@@ -524,7 +529,11 @@ List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(a
 
 - **拓展：** 查询时，不管是输入含上下行的精确线路名称，还是输入不含上下行的模糊线路名称，都能找到该线路的所有单行站。
 
+<br>
+
 ### 12.分组统计不同类型的公交数量
+
+<br>
 
 - 输入：无
 
@@ -555,6 +564,8 @@ List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(a
 ```cypher
 MATCH (n:vLines) with n.type as type, count(distinct n.lineNumber) as number return type, number order by number desc
 ```
+
+<br>
 
 ### 13.查询两条线路重复的站点名  
 
@@ -798,6 +809,9 @@ MATCH (n:vStations)-[r:vNEAR]->(m:vStations) with r.name as routename, sum(r.tim
 <br>
 
 ### 19.线路的添加
+
+<br>
+
 - **需求内容**：
 
   添加一条站点数不少于10的线路。需要设置站点和路线信息，并且加入班次信息。
