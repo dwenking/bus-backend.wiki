@@ -250,6 +250,76 @@ for (Record record : records) {
     station.setLines((List<String>) (List) value.asList());
 }
 ```
+<br>
+
+### 4.起止沿线站点
+
+<br>
+
+- **需求内容**：查询某条线路从某站到某站，线路的运行方向、沿路站点和运行时长
+- **输入**：区分方向的起止的两个站点和公交线路名称
+- **输出**：线路的运行方向、沿路站点和运行时长，要求运行时长根据**班次**得出。
+-** 实现过程**：
+  1. 根据线路名称模糊查找该路线的上下行路线，并找出所有途径站点的信息；
+  2. 获取给定线路上的途径站点信息，从路线中查找到站点1->站点2的路线
+  3. 利用CQL根据**确切线路名称**（含上下行）和给定两个站点id查找沿线时间
+- **注意点**：需求实现的过程中充分考虑到了需要根据公交车站名称模糊查询同名公交车站，还有考虑到一条公交线路上有对于两个公交车站有多条线路的情况。
+- **主要代码**：
+  
+```Java
+@Override
+    public List<StationLine> findAlongStationLineByStartAndEndName(String name1, String name2, String routename) {
+        //首先根据线路模糊查询到每条线路沿线的站
+        List<StationLine> stationLineList = new ArrayList<>();
+        List<StationLine> stationLines = this.findStationOfLineByVagueName(routename);
+        //没有找到相关的路线，返回null
+        if (stationLines == null || stationLines.size() == 0) {
+            return null;
+        }
+        //遍历每条线路上的站，判断是否存在name1->name2的路线，如果有则存入stationlines中
+        for (int i = 0; i < stationLines.size(); i++) {
+            List<Station> stationList = stationLines.get(i).getStations();
+            List<Integer> indx1List = new ArrayList<>();
+            List<Integer> indx2List = new ArrayList<>();
+            //查找一条公交路线中，从name1到name2的路线（防止有多条），并注意站点的模糊名称（可以作为始发站也可以作为终点站）进行处理，找到后直接记录下标以便后续处理时间
+            for (int j = 0; j < stationList.size(); j++) {
+                String thisStationName = stationList.get(j).getName();
+                if (thisStationName.equals(name1) || thisStationName.equals(name1 + "(始发站)") || thisStationName.equals(name1 + "(终点站)")) {
+                    indx1List.add(j);
+                }
+                if (thisStationName.equals(name2) || thisStationName.equals(name2 + "(始发站)") || thisStationName.equals(name2 + "(终点站)")) {
+                    indx2List.add(j);
+                }
+            }
+            //没有找到相关的站，直接continue
+            if (indx1List.size() == 0 || indx2List.size() == 0) {
+                continue;
+            }
+            //如果存在路线，则生成路线并计算时间
+            for (Integer index1 : indx1List) {
+                for (Integer index2 : indx2List) {
+                    if (index1 < index2) {
+                        String id1 = stationList.get(index1).getMyId();
+                        String id2 = stationList.get(index2).getMyId();
+                        //直接使用CQL来查找时间（给定确切的站点id1，id2，routename）
+                        Integer time = lineRepository.findTimebetweenTwoStations(id1, id2, stationLines.get(i).getName());
+                        List<Station> alongStations = new ArrayList<>(stationList.subList(index1, index2 + 1));
+                        stationLineList.add(new StationLine(stationLines.get(i).getName(), true, alongStations, time));
+                    }
+                }
+            }
+        }
+        return stationLineList;
+    }
+```
+
+其中计算给定公交线路上两个站之间时间的CQL为：
+
+```SQL
+MATCH p=(s:vStations)-[ *.. {name:$routename}]->(e:vStations) WHERE s.myId=$id1 AND e.myId=$id2
+with *,relationships(p) as r
+unwind r as x return SUM(x.time)
+```
 
 <br>
 
