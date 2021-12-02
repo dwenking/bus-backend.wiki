@@ -77,17 +77,9 @@ public class Timetable {
 
 * **实现思路：** 本需求数据来源于`lines.json`，且我们将`lines.json`中的数据已经存入了`vLines`节点。因此只需要对`vLines`进行查询即可。
 
-  `cypher`语句：
+* **实现过程：**
 
-```cypher
-@Query("MATCH (c:vLines) WHERE $name = c.name RETURN c")
-```
-
-
-
-* **拓展：** 查询要求根据指明方向的线路名称如“2路上行”进行查询，我们实现了拓展的功能，即不区分方向时，如用“2路”进行查询时能够同时返回上行与下行的线路数据。
-
-  具体实现主要是判断输入，如果未指明上下行则手动加上上下行并进行查找：
+首先对输入的数据进行处理，使其符合`vLine`中格式：
 
 ```java
 if (routeName == null || routeName.equals("")) {
@@ -109,6 +101,11 @@ Line line2 = lineRepository.findLineByPerciseName(routename2);
 Line line = lineRepository.findLineByPerciseName(routeName);
 ```
 
+之后编写`cypher`语句：
+
+```cypher
+@Query("MATCH (c:vLines) WHERE $name = c.name RETURN c")
+```
 
 <br>
 
