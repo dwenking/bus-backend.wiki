@@ -256,72 +256,303 @@ for (Record record : records) {
 
 <br>
 
-- **需求内容**：查询某条线路从某站到某站，线路的运行方向、沿路站点和运行时长
+* **需求内容**：查询某条线路从某站到某站，线路的运行方向、沿路站点和运行时长
 
-- **输入**：区分方向的起止的两个站点和公交线路名称
-- **输出**：线路的运行方向、沿路站点和运行时长，要求运行时长根据**班次**得出。
+* **输入**：区分方向的起止的两个站点和公交线路名称
+* **输出**：线路的运行方向、沿路站点和运行时长，要求运行时长根据**班次**得出。
 
-- **实现过程**：
-  1. 根据线路名称模糊查找该路线的上下行路线，并找出所有途径站点的信息；
-  2. 获取给定线路上的途径站点信息，从路线中查找到站点1->站点2的路线
-  3. 利用CQL根据**确切线路名称**（含上下行）和给定两个站点id查找沿线时间
-- **注意点**：需求实现的过程中充分考虑到了需要根据公交车站名称模糊查询同名公交车站，还有考虑到一条公交线路上有对于两个公交车站有多条线路的情况。
-- **主要代码**：
+* **实现过程**：
+  * 根据线路名称模糊查找该路线的上下行路线，并找出所有途径站点的信息；
+  * 获取给定线路上的途径站点信息，从路线中查找到`站点1->站点2`的路线
+  * 利用`CQL`根据**确切线路名称**（含上下行）和**给定两个站点id**查找沿线时间
   
-```Java
-@Override
-    public List<StationLine> findAlongStationLineByStartAndEndName(String name1, String name2, String routename) {
-        //首先根据线路模糊查询到每条线路沿线的站
-        List<StationLine> stationLineList = new ArrayList<>();
-        List<StationLine> stationLines = this.findStationOfLineByVagueName(routename);
-        //没有找到相关的路线，返回null
-        if (stationLines == null || stationLines.size() == 0) {
-            return null;
+  需求实现的过程中充分考虑到了需要根据公交车站名称模糊查询同名公交车站，还有考虑到一条公交线路上有对于两个公交车站有多条线路的情况。
+* **主要代码**：
+  
+    ```Java
+            //首先根据线路模糊查询到每条线路沿线的站
+    List<StationLine> stationLineList = new ArrayList<>();
+    List<StationLine> stationLines = this.findStationOfLineByVagueName(routename);
+    ```
+
+    遍历每条线路上的站，判断是否存在`name1->name2`的路线，如果有则存入`stationlines`中
+
+    同时，查找一条公交路线中，从站`name1`到站`name2`的路线（防止有多条），并注意站点的模糊名称（可以作为始发站也可以作为终点站）进行处理，找到后直接记录下标以便后续处理时间
+
+    ```Java
+    for (int j = 0; j < stationList.size(); j++) {
+        String thisStationName = stationList.get(j).getName();
+        if (thisStationName.equals(name1) || thisStationName.equals(name1 + "(始发站)") || thisStationName.equals(name1 + "(终点站)")) {
+            indx1List.add(j);
         }
-        //遍历每条线路上的站，判断是否存在name1->name2的路线，如果有则存入stationlines中
-        for (int i = 0; i < stationLines.size(); i++) {
-            List<Station> stationList = stationLines.get(i).getStations();
-            List<Integer> indx1List = new ArrayList<>();
-            List<Integer> indx2List = new ArrayList<>();
-            //查找一条公交路线中，从name1到name2的路线（防止有多条），并注意站点的模糊名称（可以作为始发站也可以作为终点站）进行处理，找到后直接记录下标以便后续处理时间
-            for (int j = 0; j < stationList.size(); j++) {
-                String thisStationName = stationList.get(j).getName();
-                if (thisStationName.equals(name1) || thisStationName.equals(name1 + "(始发站)") || thisStationName.equals(name1 + "(终点站)")) {
-                    indx1List.add(j);
-                }
-                if (thisStationName.equals(name2) || thisStationName.equals(name2 + "(始发站)") || thisStationName.equals(name2 + "(终点站)")) {
-                    indx2List.add(j);
-                }
-            }
-            //没有找到相关的站，直接continue
-            if (indx1List.size() == 0 || indx2List.size() == 0) {
-                continue;
-            }
-            //如果存在路线，则生成路线并计算时间
-            for (Integer index1 : indx1List) {
-                for (Integer index2 : indx2List) {
-                    if (index1 < index2) {
-                        String id1 = stationList.get(index1).getMyId();
-                        String id2 = stationList.get(index2).getMyId();
-                        //直接使用CQL来查找时间（给定确切的站点id1，id2，routename）
-                        Integer time = lineRepository.findTimebetweenTwoStations(id1, id2, stationLines.get(i).getName());
-                        List<Station> alongStations = new ArrayList<>(stationList.subList(index1, index2 + 1));
-                        stationLineList.add(new StationLine(stationLines.get(i).getName(), true, alongStations, time));
-                    }
-                }
-            }
+        if (thisStationName.equals(name2) || thisStationName.equals(name2 + "(始发站)") || thisStationName.equals(name2 + "(终点站)")) {
+            indx2List.add(j);
         }
-        return stationLineList;
     }
-```
+    ```
 
-其中计算给定公交线路上两个站之间时间的CQL为：
+    计算给定公交线路上两个站之间时间（函数`findTimebetweenTwoStations`）中的CQL为：
 
-```SQL
-MATCH p=(s:vStations)-[ *.. {name:$routename}]->(e:vStations) WHERE s.myId=$id1 AND e.myId=$id2
-with *,relationships(p) as r
-unwind r as x return SUM(x.time)
-```
+    ```SQL
+    MATCH p=(s:vStations)-[ *.. {name:$routename}]->(e:vStations) WHERE s.myId=$id1 AND e.myId=$id2
+    with *,relationships(p) as r
+    unwind r as x return SUM(x.time)
+    ```
+
+    如果根据上述的`indx1List`和`indx2List`查询到合法的路径，使用CQL来查找时间（给定确切的站点`id1`, `id2`, `routename`）
+
+    ```Java  
+    //使用上述CQL查询运行时间
+    Integer time = lineRepository.findTimebetweenTwoStations(id1, id2, stationLines.get(i).getName());
+    //截取相应的起始路径
+    List<Station> alongStations = new ArrayList<>(stationList.subList(index1, index2 + 1));
+    //将该合法路径放入返回结果stationLineList集合中
+    stationLineList.add(new StationLine(stationLines.get(i).getName(), true, alongStations, time));  
+    ```
+
+<br>
+
+### 5.最短路径
+
+<br>
+
+* **数据封装处理**：
+  * 对于返回数据的处理，新建两个实体类`StationPath`和`StationRelationship`分别存储路径的完整信息和两个公交车站之间的关系实体
+    * `StationRelationship`
+    ```java
+        public class StationRelationship {
+        private String name;
+        private int weight;
+        private int time;
+        private String lineNumber;
+        }
+    ```
+    * `StationPath`
+    ```java
+        public class StationPath{
+        private int length;
+        private int time;
+        private int transferCnt;
+        //一条路线上的站信息，例如station[0]和station[1]之间的线路是stationRelationship[0]
+        private List<Station> stationList;
+        private List<StationRelationship> stationRelationships;
+        }
+    ```
+  * 对于`CQL`中`return node`类型的`Node`返回结果进行封装处理，将数据转换为`JSON`字符串，再转换为实体进行后续处理
+
+  ```java
+    //node为Result中返回的节点值
+    Map<String, Object> map = node.asMap();//将node转换为Map数据
+    String mapString = JSONObject.toJSONString(map);//将Map数据转换为JSON字符串形式
+    station = JSONObject.parseObject(mapString, Station.class);//将JSON字符串转换为实体类
+  ```
+  * 同理，对于`CQL`中`return relationship`类型的`Relationship`返回结果进行封装处理
+
+  ```java
+    //relationship为Result中返回的Station之间的关系实体
+    Map<String, Object> map = relationship.asMap();//将relationship转换为Map数据
+    String mapString = JSONObject.toJSONString(map);//将Map数据转换为JSON字符串形式
+    stationRelationship = JSONObject.parseObject(mapString, StationRelationship.class); //将JSON字符串转换为实体类
+  ```
+    * 利用上述对`node`和`relationship`类型的`Result`结果封装，对`return path`的`Result`结果进行封装处理
+    ```java
+        //返回Result数组中的records
+      List<Record> records = result.list();
+    ```
+    遍历`records`中的元素`record`，获取`p`。
+    ```java
+      Record record = records.get(i);
+      Value value = record.get("p");
+      Path path = value.asPath();
+    ```
+    对于每一个`path`元素，由一个个`Path.Segment`，表示为`(node1, relationship, node2)`的三元组连接起来组成。因此遍历所有的`Path.Segment`，将`node`和`relationship`转换为实体类，对`length`路径长度，`transferCnt`换乘次数，`time`运行总时间进行计算。
+    ```java
+      //初始化运行时间、换乘次数
+      int sumTime=0;
+      int transferCnt=0;
+      String preLineName = new String();//记录上一站的路线名，作为计算换乘次数的中间变量
+    ```
+
+    遍历每条`path`中的`Path.Segment p`，`Segment`的数量和路线长度是一致的。
+
+    ```java
+      //取出每个p中的nstartNode，endNode和relationship转换为实体类
+      Station startNode = getStationFromNode(p.start());
+      Station endNode = getStationFromNode(p.end());
+      StationRelationship stationRelationship = getStationRelationshipFromRelationship(p.relationship());
+      //每段线路的运行时间统计
+      sumTime+=stationRelationship.getTime();
+      //每个segment中需要存储路线的名称，如果该次的线路名称和上一次相同，则不需要换乘；反之需要换乘；
+      //如果该路线是第一条线路，则需要记录startNode
+      if (thisStations.size() == 0) {
+          thisStations.add(startNode);
+          thisStations.add(endNode);
+          thisStationRelationship.add(stationRelationship);
+          preLineName=stationRelationship.getName();
+          thisPathString.append(startNode.getMyId()).append(" ").append(endNode.getMyId());
+      } 
+      //如果是其他线路，则只需要记录endNode
+      else {
+          if(!preLineName.equals(stationRelationship.getName())){
+              preLineName=new String(stationRelationship.getName());
+             transferCnt++;
+          }
+          thisStations.add(endNode);
+          thisStationRelationship.add(stationRelationship);
+         thisPathString.append(startNode.getMyId()).append(" ").append(endNode.getMyId());
+      }
+    ```
+
+#### 5.1 根据**站点id**查找**最短路径**
+
+* **需求内容**：输入两个站点的`id`，返回以给定的两个站点为开始和结束站点的最短路径
+
+* **实现思路**：
+  1. 使用`neo4j`的`apoc`插件中的`dijkstra`函数，将边权设置为每条线路上的属性`weight`默认1代表长度，直接返回所有从`id1->id2`的最短路径
+  2. 将每条路径返回封装为实体`StationPath`，预处理路径的途径时间，线路长度
+  3. 将每一条路线封装为上述集合中使用的`StationPath`，返回沿途的站点和最短路径的长度
+* **主要代码(CQL)**：
+
+    ``` Java
+    match((n1:vStations{myId:'%s'})),((n2:vStations{myId:'%s'}))
+    CALL apoc.algo.dijkstra(n1,n2,\"vNEAR>\",\"weight\")yield path as path, weight as weight
+    with path as p
+    return p, length(p)
+    ```
+
+#### 5.2 根据**站点name**查找**最短路径**
+
+* **需求内容**：输入两个站点的站点`name`，输出以给定的两个站点为开始和结束站点的路程最短路径
+* **实现思路**：
+  * 使用`neo4j`的`apoc`插件中的`dijkstra`函数，将边权设置为每条线路上的属性`weight`为1代表长度，直接返回所有从`name1->name2`的最短路径
+  * 对`StationPath`的多条最短路径根据`length`排序，取最短的路线封装为`StationPath`返回，并封装为`JSONObject`返回前端
+* **主要代码(CQL)**：
+
+    ``` Java
+    match((n1:vStations)-[]->(m:vNames{name:'%s'})),((n2:vStations)-[]->(k:vNames{name:'%s'}))
+    CALL apoc.algo.dijkstra(n1,n2,\"vNEAR>\",\"weight\")yield path as path, weight as weight
+    with path as p
+    return p, length(p)
+    ```
+
+#### 5.3A 根据**站点id**查找**用时最少**路径
+
+* **需求内容**：输入两个站点的站点`id`，输出以给定的两个站点为开始和结束站点的全局路程最短公交路径中**花费时间最少的路径**
+* **实现思路**：
+   和上述根据站点id查找最短路径同理，使用`neo4j`的`apoc`插件中的`dijkstra`函数，将边权设置为每条线路上的属性`time`为1代表长度，直接返回所有从`id1->id2`的用时最短路径
+* **主要代码(CQL)**：
+  
+    ```java
+    match((n1:vStations{myId:'%s'})),((n2:vStations{myId:'%s'}))
+    CALL apoc.algo.dijkstra(n1,n2,\"vNEAR>\",\"time\")yield path as path,weight as weight
+    with path as p ,weight as weight
+    order by weight
+    return p,weight
+    ```
+
+#### 5.3B 根据**站点name**查找**用时最少**路径
+
+* 输入：两个站点的站点`name`
+* 输出：以给定的两个站点为开始和结束站点的全局路程最短公交路径中花费时间最少的路径
+* 实现思路：
+  * 分别使用`neo4j`的`reduce`函数、`apoc`插件和两者结合使用来查询
+      *  使用`reduce`函数，根据站点之间返回的所有路径中的`time`使用聚合函数，求出时间花费最少的路径
+
+            ```java
+            match((n1:vStations{myId:'%s'})),((n2:vStations{myId:'%s'}))
+            CALL apoc.algo.dijkstra(n1,n2,\"vNEAR>\",\"time\")yield path as path, weight as weight
+            with path as p ,weight as weight
+            order by weight
+            return p, weight
+            ```
+
+      * 使用`neo4j`的`apoc`插件，直接调用`dijkstra`函数，将边权`weight`设置为站点之间的时间间隔`time`，搜索最短路得出时间花费最少的路径
+
+        ```java
+        match((n1:vStations)-[]->(m:vNames{name:'%s'})),((n2:vStations)-[]->(k:vNames{name:'%s'}))
+        CALL apoc.algo.dijkstra(n1,n2,\"vNEAR\",\"time\")yield path as path, weight as weight
+        with path as p, weight as sumtime
+        order by sumtime
+        return p, sumtime
+        ```
+
+      * 使用组合查询，首先使用`apoc`插件中的`allSimplePaths`函数求出两个站之间的所有简单路径，之后使用`reduce`函数求出这些简单路径中的花费时间最少的路径
+
+        ```java
+        match((n1:vStations)-[]->(m:vNames{name:'%s'})),((n2:vStations)-[]->(k:vNames{name:'%s'}))
+        CALL apoc.algo.allSimplePaths(n1,n2,\"vNEAR>\",10)yield path
+        with reduce(x=0,r in relationships(path)|x+r.time) as sumtime, path as p
+        order by sumtime
+        return p, sumtime
+        ```
+
+  * 使用上述cyper语句，返回以给定的两个站点**名称**为开始和结束站点的全局花费时间最少公交路径数组（根据名称查询会有多条路径），并取出花费时间最少的路径，封装为`JSONObject`返回。
+* 扩展：
+   考虑利用三种实现方式求出最少花费时间的路径，综合考虑查询效率，有助于系统性能的提升。
+
+    |实现方法|效率|备注|
+    |----|----|----|
+    |APOC插件|高|考虑了全局所有长度的路径，但是以time为边权导致站点之间的路径以边权为标志去重（即a和b站台之间有两条time都为2的公交线路，则只任意取其中一条返回）|
+    |APOC+REDUCE|中|限定范围于全局范围内距离不超过10的所有**简单**路径中，使用REDUCE函数将每条路径中的time进行聚合计算取花费最少的返回|
+    |REDUCE函数|低|由于效率，限定范围于全局范围内距离不超过10的所有路径中，将每条路径的time进行聚合计算取花费最少的返回|
+
+#### 5.4 根据**站点name**查找**换乘最少**的路线
+
+* **需求实现**：输入两个站点的站点`name`，返回以给定的两个站点为开始和结束站点的距离不超过10的路径中**换乘次数最少**的路径
+* **实现思路**：
+  * 使用组合查询，首先使用`apoc`插件中的`allSimplePaths`函数求出两个站之间的所有简单路径并返回
+  * 根据返回的所有简单路径，遍历得出每条路径的换乘次数，**排序**后得到换乘次数最少的路径
+* **主要代码**：
+
+    ```java
+    @Override
+        public List<JSONObject> findMinTransferPathByName(String name1, String name2) {
+            List<JSONObject> ansJsonObjects = new ArrayList<>();
+            List<StationPath> stationPaths = new ArrayList<>();
+            try (Session session = neo4jDriver.session()) {
+                //cyper语句返回两个站点之间的所有简单路径
+                String cypher = String.format("match((n1:vStations)-[]->(m:vNames{name:'%s'})),((n2:vStations)-[]->(k:vNames{name:'%s'}))\n" +
+                        "CALL apoc.algo.allSimplePaths(n1,n2,\"vNEAR>\",10)yield path\n" +
+                        "with path as p\n" +
+                        "return p", name1, name2);
+                Result result = session.run(cypher);
+                stationPaths = Neo4jUtil.getStationPathFromResult(result);
+                if (stationPaths == null || stationPaths.size() == 0) {
+                    return null;
+                }
+                //根据路径中的transferCnt排序
+                Comparator<StationPath> compareLen = Comparator.comparing(StationPath::getTransferCnt);
+                Collections.sort(stationPaths, compareLen);
+                int minTransferCnt = -1;//存储最短的换乘次数
+                //取开头最少换乘次数的路线返回
+                for (StationPath stationPath : stationPaths) {
+                    if (minTransferCnt == -1) {
+                        minTransferCnt = stationPath.getTransferCnt();
+                    } else if (minTransferCnt != stationPath.getTransferCnt()) {
+                        break;
+                    }
+                    //将每一条路线封装为一个JSONObject
+                    JSONObject object = new JSONObject();
+                    object.put("routename", new ArrayList<>(stationPath.getStationRelationships()));
+                    object.put("stations", new ArrayList<>(stationPath.getStationList()));
+                    object.put("transferCount", stationPath.getTransferCnt());
+                    object.put("length", stationPath.getLength());
+                    ansJsonObjects.add(object);
+                }
+                return ansJsonObjects;
+
+            } catch (Exception e) {
+                System.out.println("没有找到Record, name1:" + name1 + "->" + "name2:" + name2);
+                return null;
+            }
+        }
+    ```
+
+* **扩展**：
+
+    * 首先，对于代码实现过程中，筛选出线路之间的**简单路径**和**根据线路换乘次数排序**都相比较于**查询所有路径**和**枚举遍历查询**最短换乘次数的路径都减少了一定时间复杂度，综合考虑了查询的性能和返回数据的传输时间。
+    * 其次，将视线移到现实生活，换乘次数过多和路线距离过长都属于出行路线的弊端，因此，在这个需求中将距离限制在一定范围内求出换乘次数最少的路线，**符合现实生活中对路线选择的较优决策**。
+
 
 <br>
 
