@@ -559,7 +559,7 @@ for (Record record : records) {
 
 <br>
 
-* **需求实现**：输入两个站点的站点名称，返回以给定的两个站点为开始和结束站点的直达路线并**区分方向**
+* **需求内容**：输入两个站点的站点名称，返回以给定的两个站点为开始和结束站点的直达路线并**区分方向**
 - **实现思路**：
   * 分别找出两个站`name`的同名站点数组`stationList1`和`stationList2`，并找到这些站点相关的路线返回在`station`中的`lines`数组中
   * 将`stationList1`和`stationList2`集合中两两组合找出有重复公交路线的集合，获取这些站点经过的线路信息
@@ -853,15 +853,13 @@ for (String line : station.getLines()) {
 
 <br>
 
-- 输入：无
-
-- 输出：根据ID区分站点，停靠线路最多的前15个站点的相关信息
+- **需求实现**：根据ID区分站点，停靠线路最多的前15个站点的相关信息
 
 - **实现思路：**
 
-  cypher语句实现即可，id是站点ID，stationNode是站点所有信息，lineList是停靠线路的名称集合，lineNumber是停靠线路的数量
+  使用cypher语句实现，根据stationNode的id查询和其相连的Lines节点，id是站点ID，stationNode是站点所有信息，lineList是停靠线路的名称集合，lineNumber是停靠线路的数量
 
-```cypher
+```java
 match (n:vStations)-[]->(m:vLines) with n.myId as id,n as stationNode, collect(distinct m.name) as lineList,count(m.name) as lineNumber 
 return id, stationNode,lineList,lineNumber order by lineNumber desc limit 15
 ```
@@ -869,22 +867,20 @@ return id, stationNode,lineList,lineNumber order by lineNumber desc limit 15
 
 ### 11A.统计特殊站台
 
-- 输入：无
-
-- 输出：统计地铁站（名称开头含**地铁**两字 ）、起点站（名称末尾标识**始发站** ）、终点站数量（名称末尾标识**终点站**），并返回站点名
+- **需求内容**：统计地铁站（名称开头含**地铁**两字 ）、起点站（名称末尾标识**始发站** ）、终点站数量（名称末尾标识**终点站**），并返回站点名
 
 - **实现思路：**
 
-  该类特殊站点的判断只需要**根据名字**判断，因此只需要通过以下cypher语句实现
+  该类特殊站点通过**名字**中是否包含相应的字符串判断，因此使用`contains`字符串函数，通过以下CQL语句实现
 
-```cypher
-地铁站cypher：
+```java
+地铁站CQL：
 @Query("match(n:vStations) where n.type=\"metro\" return distinct n.name")
              
-始发站cypher：
+始发站CQL：
 @Query("match (n:vStations) where n.name contains \"始发站\" return distinct n.name")
 
-终点站cypher：
+终点站CQL：
 @Query("match (n:vStations) where n.name contains \"终点站\" return distinct n.name")
 ```
 
@@ -894,8 +890,7 @@ return id, stationNode,lineList,lineNumber order by lineNumber desc limit 15
 
 <br>
 
-- 输入：一条线路的名称
-- 输出：该线路所有单行站的名称（即线路的上下行名字不相同的站）
+- **需求内容**：返回给定线路所有单行站的名称（即线路的上下行中名字不相同的站）
 - **实现思路：**
   1.  根据线路名称，分别找到该线路上行和下行的所有站点名称，存储在两个集合nameSet1和nameSet2中；
   2.  将两个集合**取并集**allStationName，再**取交集**intersectionStationName，**并集减去交集**就得到线路的上下行名字不相同的站，即单行站thisRouteOneWayStations
@@ -907,7 +902,7 @@ Collection<String> intersectionStationName = CollectionUtils.intersection(nameSe
 List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(allStationName, intersectionStationName);
 ```
 
-- **拓展：** 查询时，不管是输入含上下行的精确线路名称，还是输入不含上下行的模糊线路名称，都能找到该线路的所有单行站。
+- **拓展：** 查询时，对给定线路名称的查询使用模糊查询，无论名称中是否包括方向都能找到该线路的所有单行站。
 
 <br>
 
@@ -915,9 +910,7 @@ List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(a
 
 <br>
 
-- 输入：无
-
-- 输出：分组统计不同类型的公交数量，类型如下：
+- **需求内容**：分组统计不同类型的公交数量，类型如下：
 
   - 常规公交(包括干线、支线、城乡线、驳接线、社区线)
   - 快速公交(K字开头)
@@ -939,9 +932,9 @@ List<String> thisRouteOneWayStations = (List<String>) CollectionUtils.subtract(a
   |    B     |  驳接线  |
   |    CC    |  城乡线  |
 
-  因此该需求我们只需要用下面的cypher语句统计各个类型的线路数量，注意将类型的字母组合和对应中文匹配即可：
+  因此该需求我们使用以下CQL语句统计各个类型的线路数量，注意将类型的字母组合和对应中文匹配即可：
 
-```cypher
+```java
 MATCH (n:vLines) with n.type as type, count(distinct n.lineNumber) as number return type, number order by number desc
 ```
 
