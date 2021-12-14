@@ -459,11 +459,11 @@ for (Record record : records) {
       *  使用`reduce`函数，根据站点之间返回的所有路径中的`time`使用聚合函数，求出时间花费最少的路径
 
             ```java
-            match((n1:vStations{myId:'%s'})),((n2:vStations{myId:'%s'}))
-            CALL apoc.algo.dijkstra(n1,n2,\"vNEAR>\",\"time\")yield path as path, weight as weight
-            with path as p ,weight as weight
-            order by weight
-            return p, weight
+            match((n1:vStations)-[]->(m:vNames{name:'%s'})),((n2:vStations)-[]->(k:vNames{name:'%s'})),\n" +
+            "p=((n1)-[r:vNEAR*..10]->(n2))\n" +
+            "with p,REDUCE(x=0,r in relationships(p)|x+r.time) as sumtime\n" +
+            "order by sumtime\n" +
+            "return p,sumtime
             ```
 
       * 使用`neo4j`的`apoc`插件，直接调用`dijkstra`函数，将边权`weight`设置为站点之间的时间间隔`time`，搜索最短路得出时间花费最少的路径
